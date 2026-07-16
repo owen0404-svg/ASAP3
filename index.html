@@ -1,0 +1,1923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ASAP - Crisis Network UI</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        strava: {
+                            orange: '#FC5200',
+                            orangeHover: '#E04800',
+                            dark: '#F4F4F5',
+                            card: '#FFFFFF',
+                            border: '#E4E4E7',
+                            grayText: '#71717A'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts - Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Leaflet JS & CSS for real interactive map styling -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        /* Custom scrollbar styled for UI */
+        ::-webkit-scrollbar {
+            width: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F4F4F5;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #E4E4E7;
+            border-radius: 9999px;
+        }
+        
+        /* Leaflet Light Customizations */
+        .leaflet-container {
+            background: #F4F4F5 !important;
+        }
+        .leaflet-bar {
+            border: 1px solid #E4E4E7 !important;
+            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+        }
+        .leaflet-bar a {
+            background-color: #FFFFFF !important;
+            color: #121214 !important;
+            border-bottom: 1px solid #E4E4E7 !important;
+            transition: all 0.2s;
+        }
+        .leaflet-bar a:hover {
+            background-color: #FC5200 !important;
+            color: white !important;
+        }
+
+        /* Pulse animation for SOS state */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.95); opacity: 0.8; }
+            50% { transform: scale(1.15); opacity: 0.4; }
+            100% { transform: scale(1.3); opacity: 0; }
+        }
+        .pulse-active {
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.610, 0.355, 1) infinite;
+        }
+        
+        /* Smooth height transitions */
+        .bottom-drawer {
+            transition: height 0.4s cubic-bezier(0.16, 1, 0.3, 1), transform 0.4s;
+            height: 36%;
+            max-height: 100%;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .bottom-drawer.dragging {
+            transition: none !important;
+        }
+        
+        /* Prevent pull-to-refresh and system gestures on the whole app */
+        html, body {
+            overscroll-behavior-y: none;
+            position: fixed;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body class="bg-strava-dark min-h-screen text-strava-dark font-sans overflow-hidden selection:bg-strava-orange selection:text-white">
+
+    <!-- Phone Screen Container -->
+    <div class="relative w-full h-screen overflow-hidden bg-strava-dark flex flex-col z-10 text-[#121214]">
+            
+            <!-- Top Status Bar & Custom Navigation -->
+            <header class="absolute top-0 inset-x-0 bg-gradient-to-b from-white/90 via-white/60 to-transparent pt-8 pb-4 px-5 flex justify-between items-center z-[50]">
+                <!-- System Simulated Time -->
+                <div class="flex items-center gap-1.5">
+                    <div id="gps-status-dot" class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></div>
+                    <div class="text-xs font-bold text-black/90" id="clock">14:48</div>
+                </div>
+                
+                <!-- Logo & Brand Header -->
+                <div class="flex items-center gap-1.5">
+                    <span class="bg-strava-orange text-white text-[10px] font-black px-1.5 py-0.5 rounded italic">ASAP</span>
+                </div>
+
+                <!-- Right Corner User Area (Login / Signup & Settings) -->
+                <div class="flex items-center gap-2" id="nav-auth-section">
+                    <!-- Default Logged Out State -->
+                    <button onclick="toggleModal('auth-modal', true)" id="btn-login-trigger" class="bg-white hover:bg-strava-border border border-strava-border text-[11px] font-semibold tracking-wide py-1 px-3 rounded-full flex items-center gap-1 transition-all text-[#121214]">
+                        <i class="fa-solid fa-user-plus text-strava-orange text-[9px]"></i> Join
+                    </button>
+                    <!-- Simulated Logged In State (Hidden initially) -->
+                    <div id="logged-in-profile" class="hidden flex items-center gap-2">
+                        <span class="relative cursor-pointer" onclick="toggleModal('profile-modal', true)">
+                            <img src="https://placehold.co/100x100/f3f4f6/111827?text=JD" alt="Avatar" class="w-6 h-6 rounded-full border border-strava-orange">
+                            <span class="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 rounded-full border border-white"></span>
+                        </span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Map Container (Interactive using Leaflet) -->
+            <div id="map" class="w-full h-full absolute inset-0 z-0"></div>
+
+            <!-- Search & Filter Pill on Top of Map -->
+            <div class="absolute top-20 inset-x-4 z-[40] flex gap-2">
+                <div class="flex-1 bg-white/95 border border-strava-border rounded-xl px-3 py-2 flex items-center gap-2 shadow-lg backdrop-blur-md">
+                    <i class="fa-solid fa-magnifying-glass text-strava-grayText text-xs"></i>
+                    <input type="text" placeholder="Search safety sectors or addresses..." class="bg-transparent text-xs text-[#121214] focus:outline-none w-full placeholder:text-strava-grayText" readonly onclick="showToast('Searching simulated on your custom location')">
+                </div>
+                <button onclick="toggleModal('filter-modal', true)" class="w-9 h-9 bg-white/95 border border-strava-border rounded-xl flex items-center justify-center text-[#121214] hover:text-strava-orange shadow-lg backdrop-blur-md transition-colors">
+                    <i class="fa-solid fa-sliders text-xs"></i>
+                </button>
+            </div>
+
+            <!-- Quick Medical / Alert Stats Badge (Strava-like telemetry display) -->
+            <div class="absolute top-[136px] left-4 z-[40] flex flex-col gap-1.5">
+                <div class="bg-white/80 backdrop-blur-sm border border-strava-border/60 rounded-lg px-2.5 py-1 flex items-center gap-1.5 shadow-sm text-[10px] font-mono tracking-wider text-[#121214]">
+                    <span class="w-1.5 h-1.5 bg-emerald-500 rounded-full"></span>
+                    <span>SYSTEM ONLINE</span>
+                </div>
+                <div class="bg-white/80 backdrop-blur-sm border border-strava-border/60 rounded-lg px-2.5 py-1 flex items-center gap-1.5 shadow-sm text-[10px] font-mono tracking-wider text-[#121214]">
+                    <i class="fa-solid fa-users text-strava-orange"></i>
+                    <span id="active-count-badge">0 READY NEARBY</span>
+                </div>
+
+                <!-- Active Members List (Profiles) -->
+                <div id="active-members-list" class="flex flex-col gap-1.5 mt-1 max-h-[40vh] overflow-y-auto no-scrollbar">
+                    <!-- Profiles will be injected here -->
+                </div>
+            </div>
+
+            <!-- Floating Map Controls -->
+            <div class="absolute right-4 top-[136px] z-[40] flex flex-col gap-2">
+                <button onclick="recenterMap()" class="w-9 h-9 bg-white/90 border border-strava-border rounded-xl flex items-center justify-center text-[#121214] hover:text-strava-orange shadow-md backdrop-blur-sm transition-colors">
+                    <i class="fa-solid fa-location-crosshairs text-xs"></i>
+                </button>
+                <button id="refresh-btn" onclick="manualRefresh()" class="w-9 h-9 bg-white/90 border border-strava-border rounded-xl flex items-center justify-center text-[#121214] hover:text-strava-orange shadow-md backdrop-blur-sm transition-colors group">
+                    <i class="fa-solid fa-arrows-rotate text-xs group-active:rotate-180 transition-transform"></i>
+                </button>
+                <button onclick="devResetDB()" class="w-9 h-9 bg-red-50/90 border border-red-200 rounded-xl flex items-center justify-center text-red-600 hover:bg-red-600 hover:text-white shadow-md backdrop-blur-sm transition-all" title="Dev: Reset DB">
+                    <i class="fa-solid fa-trash-can text-xs"></i>
+                </button>
+                <button id="mock-gps-btn" onclick="toggleMockGPS()" class="w-9 h-9 bg-emerald-50/90 border border-emerald-200 rounded-xl flex items-center justify-center text-emerald-600 hover:bg-emerald-600 hover:text-white shadow-md backdrop-blur-sm transition-all" title="Dev: Mock GPS">
+                    <i class="fa-solid fa-map-pin text-xs"></i>
+                </button>
+            </div>
+
+            <!-- Bottom Sheet Detail Drawer -->
+            <section id="bottom-sheet" class="bottom-drawer absolute bottom-0 inset-x-0 bg-white border-t border-strava-border rounded-t-[32px] shadow-[0_-15px_35px_rgba(0,0,0,0.1)] z-[55] flex flex-col pb-6">
+                
+                <!-- Integrated SOS Button (Straddling the edge) -->
+                <div id="sos-container" class="absolute -top-14 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center">
+                    <!-- SOS Pulse Indicator -->
+                    <div id="sos-signal-radius" class="absolute inset-0 rounded-full bg-strava-orange/15 border-2 border-strava-orange/40 hidden pulse-active pointer-events-none"></div>
+
+                    <!-- Instruction Tooltip -->
+                    <div id="sos-instructions" class="absolute -top-12 bg-[#121214] text-white text-[10px] font-bold px-3 py-1.5 rounded-full shadow-lg whitespace-nowrap pointer-events-none transform transition-all">
+                        HOLD TO SIGNAL
+                        <div class="absolute bottom-[-4px] left-1/2 -translate-x-1/2 w-2 h-2 bg-[#121214] rotate-45"></div>
+                    </div>
+
+                    <div class="relative group select-none cursor-pointer">
+                        <!-- Button Background/Ring -->
+                        <div class="absolute inset-[-6px] rounded-full bg-white shadow-lg"></div>
+                        
+                        <button id="sos-btn" type="button"
+                                class="relative w-28 h-28 rounded-full bg-gradient-to-b from-[#ff661c] to-[#FC5200] border-4 border-white text-white font-extrabold flex flex-col items-center justify-center shadow-[0_10px_25px_rgba(252,82,0,0.3)] active:scale-95 transition-all outline-none select-none z-10 touch-none">
+                            <i id="sos-icon" class="fa-solid fa-triangle-exclamation text-3xl mb-0.5"></i>
+                            <span id="sos-text" class="text-[14px] font-black tracking-widest uppercase italic leading-none">SOS</span>
+                        </button>
+                        
+                        <!-- Progress Ring -->
+                        <svg class="absolute top-0 left-0 w-28 h-28 transform -rotate-90 pointer-events-none z-20">
+                            <circle cx="56" cy="56" r="52" 
+                                    class="stroke-strava-border/20 fill-none" 
+                                    stroke-width="4" />
+                            <circle id="hold-progress-ring" cx="56" cy="56" r="52" 
+                                    class="stroke-white fill-none transition-all duration-75" 
+                                    stroke-width="5" 
+                                    stroke-dasharray="327" 
+                                    stroke-dashoffset="327" 
+                                    stroke-linecap="round" />
+                        </svg>
+                    </div>
+                </div>
+
+                <!-- Drag Handle & SOS Anchor -->
+                <div id="drawer-handle" class="w-full py-4 flex justify-center cursor-grab active:cursor-grabbing relative z-50">
+                    <!-- Long Drag Line (Partially overlapped by SOS) -->
+                    <div class="w-48 h-1.5 bg-[#E4E4E7] rounded-full"></div>
+                </div>
+
+                <!-- Content Area of Drawer -->
+                <div class="px-5 pt-10 overflow-y-auto flex-1">
+                    <!-- Dynamic Header Status (Seeker mode) -->
+                    <div id="drawer-header-seeker" class="flex justify-between items-center mb-4">
+                        <div>
+                            <h3 class="text-sm font-bold tracking-tight text-[#121214] uppercase flex items-center gap-1.5">
+                                Civilian Rescuers <span class="text-xs text-strava-orange font-mono" id="vol-counter">(5 Online)</span>
+                            </h3>
+                            <p class="text-[11px] text-strava-grayText">Fully certified volunteers within 10 minutes</p>
+                        </div>
+                        <span onclick="toggleModeSelection()" class="text-[10px] bg-white border border-strava-border text-strava-orange hover:bg-strava-dark font-bold tracking-wider uppercase px-2.5 py-1 rounded-md cursor-pointer transition-colors">
+                            <i class="fa-solid fa-repeat"></i> Helper Mode
+                        </span>
+                    </div>
+
+                    <!-- Dynamic Header Status (Helper Mode View - Initially Hidden) -->
+                    <div id="drawer-header-helper" class="hidden flex justify-between items-center mb-4">
+                        <div>
+                            <h3 class="text-sm font-bold tracking-tight text-emerald-600 uppercase flex items-center gap-1.5">
+                                ACTIVE PATROL GRID <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                            </h3>
+                            <p class="text-[11px] text-strava-grayText">You are currently visible to seekers in your range.</p>
+                        </div>
+                        <span onclick="toggleModeSelection()" class="text-[10px] bg-white border border-strava-border text-strava-orange hover:bg-strava-dark font-bold tracking-wider uppercase px-2.5 py-1 rounded-md cursor-pointer transition-colors">
+                            <i class="fa-solid fa-repeat"></i> Seeker Mode
+                        </span>
+                    </div>
+
+                    <!-- Volunteers List View (Seeker Mode Default) -->
+                    <div id="seeker-active-list" class="space-y-2.5">
+                        <!-- Dynamic Rescuers will be injected here -->
+                    </div>
+
+                    <!-- Helper Mode Active Task List View -->
+                    <div id="helper-active-list" class="hidden space-y-2.5">
+                        <div class="bg-emerald-50 border border-emerald-100 rounded-xl p-3 text-center">
+                            <i class="fa-solid fa-shield-halved text-2xl text-emerald-600 mb-1"></i>
+                            <h4 class="text-xs font-bold text-emerald-800">System Standing Patrol Active</h4>
+                            <p class="text-[10px] text-emerald-700/80 mt-1 max-w-sm mx-auto">
+                                You are signaling you are equipped and ready to help.
+                            </p>
+                        </div>
+                        
+                        <div id="active-emergencies-container" class="space-y-2.5">
+                            <!-- Active SOS signals for helpers to see -->
+                        </div>
+
+                        <div class="bg-white border border-strava-border rounded-xl p-3 flex justify-between items-center shadow-sm">
+                            <div>
+                                <h5 class="text-xs font-semibold text-[#121214]">Verification Badge</h5>
+                                <p class="text-[10px] text-strava-grayText">CPR, trauma responder certification linked</p>
+                            </div>
+                            <span class="text-xs font-bold text-emerald-600 flex items-center gap-1"><i class="fa-solid fa-circle-check"></i> Active</span>
+                        </div>
+                    </div>
+
+                    <!-- Helper Mission View (When responding) -->
+                    <div id="helper-mission-view" class="hidden space-y-4">
+                        <div class="bg-emerald-600 rounded-2xl p-4 text-white shadow-lg">
+                            <div class="flex items-center justify-between mb-3">
+                                <div class="flex items-center gap-2">
+                                    <i class="fa-solid fa-truck-medical animate-pulse"></i>
+                                    <span class="text-[10px] font-black uppercase tracking-widest">Active Mission</span>
+                                </div>
+                                <span id="mission-status-badge" class="bg-white/20 px-2 py-0.5 rounded text-[9px] font-bold uppercase">En Route</span>
+                            </div>
+                            <h3 id="mission-reporter-name" class="text-lg font-black mb-1">Reporter Name</h3>
+                            <p id="mission-extra-info" class="text-xs text-white/80 leading-tight mb-4 italic">"Extra emergency info goes here..."</p>
+                            
+                            <div class="grid grid-cols-2 gap-2">
+                                <button onclick="updateMissionStatus('arrived')" id="btn-mission-arrived" class="bg-white text-emerald-700 text-[10px] font-black py-2.5 rounded-xl uppercase shadow-sm active:scale-95 transition-all">
+                                    I Have Arrived
+                                </button>
+                                <button onclick="updateMissionStatus('completed')" id="btn-mission-complete" class="hidden bg-emerald-800 text-white text-[10px] font-black py-2.5 rounded-xl uppercase shadow-sm active:scale-95 transition-all">
+                                    Mission Complete
+                                </button>
+                                <button onclick="recenterMapToMission()" class="bg-emerald-500/50 text-white text-[10px] font-black py-2.5 rounded-xl uppercase active:scale-95 transition-all">
+                                    Locate Victim
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="bg-white border border-strava-border rounded-xl p-4 flex items-center justify-between">
+                            <div>
+                                <h4 class="text-xs font-bold text-[#121214]">Distance to Victim</h4>
+                                <p id="mission-distance-text" class="text-lg font-black text-strava-orange font-mono">-- m</p>
+                            </div>
+                            <i class="fa-solid fa-location-arrow text-strava-orange text-xl"></i>
+                        </div>
+                    </div>
+
+                    <!-- Active Emergency Tracking View (Initially Hidden, Toggles on SOS Signal trigger) -->
+                    <div id="emergency-tracking" class="hidden space-y-4">
+                        <div class="flex items-center justify-between bg-red-50 border border-red-100 rounded-2xl p-4">
+                            <div class="flex items-center gap-3">
+                                <span class="relative flex h-3 w-3">
+                                  <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                                  <span class="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                                </span>
+                                <div>
+                                    <h4 class="text-sm font-black tracking-wide text-red-600 uppercase">Emergency Signal Active</h4>
+                                    <p class="text-xs text-strava-grayText" id="rescuers-approaching-text">Locating nearest volunteer...</p>
+                                </div>
+                            </div>
+                            <!-- Cancel / False Alarm Button -->
+                            <button type="button" onclick="deactivateSOS()" class="bg-red-600 hover:bg-red-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-all shadow-sm">
+                                CANCEL
+                            </button>
+                        </div>
+
+                        <!-- Active Responders Countdown -->
+                        <div class="space-y-2">
+                            <h5 class="text-xs font-bold text-strava-grayText tracking-wide uppercase">Responding Rescuers</h5>
+                            
+                            <div class="py-4 text-center">
+                                <p class="text-[10px] text-strava-grayText italic">Locating nearest volunteer...</p>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+
+            <!-- 1. Auth Modal (Login / Signup) -->
+            <div id="auth-modal" class="absolute inset-0 bg-white/80 backdrop-blur-md z-[100] flex items-center justify-center p-6 hidden">
+                <div class="bg-white border border-strava-border w-full rounded-[24px] overflow-hidden shadow-2xl relative max-w-sm">
+                    <!-- Close -->
+                    <button onclick="toggleModal('auth-modal', false)" class="absolute top-4 right-4 text-strava-grayText hover:text-[#121214] transition-colors z-10">
+                        <i class="fa-solid fa-xmark text-lg"></i>
+                    </button>
+
+                    <!-- Auth Tabs -->
+                    <div class="flex border-b border-strava-border">
+                        <button onclick="switchAuthTab('login')" id="tab-login" class="flex-1 py-4 text-xs font-bold uppercase tracking-wider text-strava-orange border-b-2 border-strava-orange bg-white">Login</button>
+                        <button onclick="switchAuthTab('register')" id="tab-register" class="flex-1 py-4 text-xs font-bold uppercase tracking-wider text-strava-grayText hover:text-[#121214] bg-strava-dark/30">Register</button>
+                    </div>
+
+                    <!-- Auth Form -->
+                    <div class="p-6 space-y-4">
+                        <div id="auth-login-fields" class="space-y-3">
+                            <div>
+                                <label class="block text-[10px] font-bold tracking-wider text-strava-grayText uppercase mb-1">Username</label>
+                                <input type="text" id="login-username" placeholder="johndoe" class="w-full bg-[#F4F4F5] border border-strava-border rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-strava-orange text-[#121214]">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold tracking-wider text-strava-grayText uppercase mb-1">Password</label>
+                                <input type="password" id="login-password" placeholder="••••••••" class="w-full bg-[#F4F4F5] border border-strava-border rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-strava-orange text-[#121214]">
+                            </div>
+                            <button onclick="handleLogin()" class="w-full bg-strava-orange hover:bg-strava-orangeHover text-white text-xs font-bold tracking-wider py-2.5 rounded-xl uppercase transition-all flex items-center justify-center gap-1.5 shadow-md">
+                                <i class="fa-solid fa-right-to-bracket"></i> Sign In
+                            </button>
+                        </div>
+
+                        <div id="auth-register-fields" class="space-y-3 hidden">
+                            <div>
+                                <label class="block text-[10px] font-bold tracking-wider text-strava-grayText uppercase mb-1">Username</label>
+                                <input type="text" id="reg-username" placeholder="johndoe" class="w-full bg-[#F4F4F5] border border-strava-border rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-strava-orange text-[#121214]">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold tracking-wider text-strava-grayText uppercase mb-1">Password</label>
+                                <input type="password" id="reg-password" placeholder="••••••••" class="w-full bg-[#F4F4F5] border border-strava-border rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-strava-orange text-[#121214]">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold tracking-wider text-strava-grayText uppercase mb-1">Full Name</label>
+                                <input type="text" id="reg-fullname" placeholder="John Doe" class="w-full bg-[#F4F4F5] border border-strava-border rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-strava-orange text-[#121214]">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold tracking-wider text-strava-grayText uppercase mb-1">Volunteer Credentials</label>
+                                <select id="reg-credential" class="w-full bg-[#F4F4F5] border border-strava-border rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-strava-orange text-[#121214]">
+                                    <option value="none">None (Standard Civilian)</option>
+                                    <option value="cpr">CPR / First Aid Certified</option>
+                                    <option value="emt">Emergency Medical Tech (EMT)</option>
+                                    <option value="paramedic">Professional Paramedic / Doctor</option>
+                                    <option value="search">Search & Rescue Specialist</option>
+                                </select>
+                            </div>
+                            <button onclick="handleRegister()" class="w-full bg-strava-orange hover:bg-strava-orangeHover text-white text-xs font-bold tracking-wider py-2.5 rounded-xl uppercase transition-all flex items-center justify-center gap-1.5 shadow-md">
+                                <i class="fa-solid fa-user-plus"></i> Create Account
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Profile Details Modal -->
+            <div id="profile-modal" class="absolute inset-0 bg-white/80 backdrop-blur-md z-[100] flex items-center justify-center p-6 hidden">
+                <div class="bg-white border border-strava-border w-full rounded-[24px] p-6 shadow-2xl relative">
+                    <button onclick="toggleModal('profile-modal', false)" class="absolute top-4 right-4 text-strava-grayText hover:text-[#121214] transition-colors">
+                        <i class="fa-solid fa-xmark text-lg"></i>
+                    </button>
+
+                    <div class="flex flex-col items-center text-center mt-2">
+                        <div class="relative mb-3">
+                            <img id="profile-avatar" src="https://placehold.co/100x100/f3f4f6/111827?text=JD" class="w-16 h-16 rounded-full border-2 border-strava-orange object-cover">
+                            <span class="absolute bottom-0 right-0 w-4 h-4 bg-emerald-500 rounded-full border-2 border-white"></span>
+                        </div>
+                        <h3 id="profile-name-title" class="text-base font-bold text-[#121214]">John Doe</h3>
+                        <span id="profile-credential-badge" class="text-[9px] bg-strava-dark text-strava-grayText font-bold px-2 py-0.5 rounded mt-1 uppercase border border-strava-border/80">Civilian</span>
+
+                        <div class="w-full grid grid-cols-2 gap-2 my-4">
+                            <div class="bg-[#F4F4F5] border border-strava-border p-2.5 rounded-xl text-center">
+                                <span class="block text-[9px] text-strava-grayText uppercase">Active Range</span>
+                                <span class="text-xs font-bold text-[#121214]">3.5 Miles</span>
+                            </div>
+                            <div class="bg-[#F4F4F5] border border-strava-border p-2.5 rounded-xl text-center">
+                                <span class="block text-[9px] text-strava-grayText uppercase">Grid Status</span>
+                                <span class="text-xs font-bold text-emerald-600">Verifiably Safe</span>
+                            </div>
+                        </div>
+
+                        <button onclick="simulateLogout()" class="w-full bg-red-50 hover:bg-red-100 border border-red-200 text-red-600 text-xs font-semibold py-2 rounded-xl uppercase transition-colors">
+                            <i class="fa-solid fa-right-from-bracket"></i> Sign Out
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Filter / Skillsets Modal -->
+            <div id="filter-modal" class="absolute inset-0 bg-white/80 backdrop-blur-md z-[100] flex items-center justify-center p-6 hidden">
+                <div class="bg-white border border-strava-border w-full rounded-[24px] p-6 shadow-2xl relative">
+                    <button onclick="toggleModal('filter-modal', false)" class="absolute top-4 right-4 text-strava-grayText hover:text-[#121214] transition-colors">
+                        <i class="fa-solid fa-xmark text-lg"></i>
+                    </button>
+
+                    <h3 class="text-sm font-bold text-[#121214] uppercase tracking-wider mb-3">Rescue Skill Filter</h3>
+                    <p class="text-xs text-strava-grayText mb-4">Filter the local civilian volunteer radar by specific lifesaving certifications.</p>
+
+                    <div class="space-y-2">
+                        <label class="flex items-center justify-between p-2.5 bg-[#F4F4F5] hover:bg-[#E4E4E7] border border-strava-border rounded-xl cursor-pointer">
+                            <span class="text-xs font-semibold text-[#121214]">CPR / First Aid Recipient</span>
+                            <input type="checkbox" checked class="accent-strava-orange">
+                        </label>
+                        <label class="flex items-center justify-between p-2.5 bg-[#F4F4F5] hover:bg-[#E4E4E7] border border-strava-border rounded-xl cursor-pointer">
+                            <span class="text-xs font-semibold text-[#121214]">Trauma Specialists (EMT)</span>
+                            <input type="checkbox" checked class="accent-strava-orange">
+                        </label>
+                        <label class="flex items-center justify-between p-2.5 bg-[#F4F4F5] hover:bg-[#E4E4E7] border border-strava-border rounded-xl cursor-pointer">
+                            <span class="text-xs font-semibold text-[#121214]">Cardiac Life Support (AED)</span>
+                            <input type="checkbox" class="accent-strava-orange">
+                        </label>
+                        <label class="flex items-center justify-between p-2.5 bg-[#F4F4F5] hover:bg-[#E4E4E7] border border-strava-border rounded-xl cursor-pointer">
+                            <span class="text-xs font-semibold text-[#121214]">Disaster Response (CERT)</span>
+                            <input type="checkbox" class="accent-strava-orange">
+                        </label>
+                    </div>
+
+                    <button onclick="toggleModal('filter-modal', false)" class="w-full bg-strava-orange hover:bg-strava-orangeHover text-white text-xs font-bold tracking-wider py-2.5 rounded-xl uppercase transition-all mt-4">
+                        Apply Filters
+                    </button>
+                </div>
+            </div>
+
+            <!-- 4. Emergency Extra Info Modal -->
+            <div id="emergency-info-modal" class="absolute inset-0 bg-white/80 backdrop-blur-md z-[110] flex items-center justify-center p-6 hidden">
+                <div class="bg-white border border-strava-border w-full rounded-[24px] p-6 shadow-2xl relative max-w-sm">
+                    <h3 class="text-sm font-bold text-[#121214] uppercase tracking-wider mb-2">Additional Emergency Info</h3>
+                    <p class="text-[11px] text-strava-grayText mb-4">Tell responders more about your situation (e.g., specific location details, number of people, or injury type).</p>
+                    
+                    <textarea id="emergency-extra-info" rows="4" class="w-full bg-[#F4F4F5] border border-strava-border rounded-xl px-4 py-3 text-xs focus:outline-none focus:border-strava-orange text-[#121214] placeholder:text-strava-grayText/50 mb-4" placeholder="Type here..."></textarea>
+                    
+                    <button onclick="submitEmergencyInfo()" class="w-full bg-strava-orange hover:bg-strava-orangeHover text-white text-xs font-bold tracking-wider py-3 rounded-xl uppercase transition-all shadow-md">
+                        Update Responders
+                    </button>
+                    <button onclick="toggleModal('emergency-info-modal', false)" class="w-full mt-2 text-strava-grayText text-[10px] font-bold uppercase tracking-widest py-2">
+                        Skip for now
+                    </button>
+                </div>
+            </div>
+
+            <!-- 5. Member Profile Modal (For viewing others) -->
+            <div id="member-modal" class="absolute inset-0 bg-white/80 backdrop-blur-md z-[120] flex items-center justify-center p-6 hidden">
+                <div class="bg-white border border-strava-border w-full rounded-[32px] p-0 shadow-2xl relative max-w-sm overflow-hidden animate-in fade-in zoom-in duration-300">
+                    <div class="h-24 bg-gradient-to-r from-strava-orange to-orange-400 relative">
+                        <button onclick="toggleModal('member-modal', false)" class="absolute top-4 right-4 w-8 h-8 bg-black/20 backdrop-blur-md rounded-full flex items-center justify-center text-white">
+                            <i class="fa-solid fa-xmark text-xs"></i>
+                        </button>
+                    </div>
+                    <div class="px-6 pb-8 -mt-12 text-center">
+                        <div class="relative inline-block mb-4">
+                            <img id="member-modal-avatar" src="" alt="Avatar" class="w-24 h-24 rounded-full border-4 border-white shadow-xl mx-auto bg-white">
+                            <div id="member-modal-role-dot" class="absolute bottom-1 right-1 w-6 h-6 rounded-full border-4 border-white"></div>
+                        </div>
+                        <h3 id="member-modal-name" class="text-xl font-black text-[#121214] mb-1">Name</h3>
+                        <div id="member-modal-badge" class="inline-block bg-strava-orange/10 text-strava-orange text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-widest mb-6">ROLE</div>
+                        
+                        <div class="grid grid-cols-2 gap-3 mb-8">
+                            <div class="bg-[#F4F4F5] p-4 rounded-2xl border border-strava-border/50">
+                                <span class="block text-[9px] text-strava-grayText font-bold uppercase tracking-widest mb-1">Distance</span>
+                                <span id="member-modal-distance" class="text-sm font-black text-[#121214]">-- km</span>
+                            </div>
+                            <div class="bg-[#F4F4F5] p-4 rounded-2xl border border-strava-border/50">
+                                <span class="block text-[9px] text-strava-grayText font-bold uppercase tracking-widest mb-1">Status</span>
+                                <span class="text-sm font-black text-emerald-500 flex items-center justify-center gap-1.5">
+                                    <span class="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
+                                    ACTIVE
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col gap-2">
+                            <button id="member-modal-locate-btn" class="w-full bg-[#121214] text-white font-black py-4 rounded-2xl shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2 text-xs uppercase tracking-widest">
+                                <i class="fa-solid fa-location-crosshairs"></i>
+                                Locate on Grid
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Toast alert message system -->
+            <div id="toast-message" class="absolute top-24 left-1/2 -translate-x-1/2 bg-strava-orange border border-white/20 px-4 py-2 rounded-xl text-xs font-semibold text-white shadow-lg z-[200] transform translate-y-[-100px] opacity-0 transition-all duration-300 pointer-events-none">
+                Toast Alert Message
+            </div>
+
+        </div> <!-- End App Container -->
+
+    <script>
+        // --- ROBUST API FETCH WRAPPER ---
+        let map;
+        // Automatically detect if running on Vercel/Production or Localhost
+        // If port is 3000 (vercel dev) or not local, use relative paths
+        const isLocal = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && window.location.port !== '3000';
+        const API_BASE = isLocal ? `http://${window.location.hostname}:5000` : '';
+        
+        // Use this for all API calls to gracefully handle offline backend scenarios
+        async function apiFetch(endpoint, options = {}) {
+            try {
+                const response = await fetch(`${API_BASE}${endpoint}`, options);
+                return response;
+            } catch (error) {
+                console.error(`API Fetch Error (${endpoint}):`, error);
+                if (error instanceof TypeError && error.message.includes('Failed to fetch')) {
+                    showToast(`⚠️ Server Offline. Please ensure 'python app.py' is running.`);
+                    return {
+                        ok: false,
+                        status: 503,
+                        json: async () => ({ message: "Backend server is unreachable." })
+                    };
+                }
+                throw error;
+            }
+        }
+        let isSOSActive = false;
+        let holdInterval = null;
+        let holdDuration = 0;
+        const targetHoldTime = 1500; // 1.5 seconds in ms
+        const updateIntervalMs = 50; // Progress bar tick updates
+        
+        // Real GPS Tracking
+        let userCoords = null; // [lat, lng]
+        let userMarker;
+        let locationWatcherId = null;
+        let activeUserMode = 'seeker'; // 'seeker' or 'helper'
+        let currentUserSession = null; // Stores login status
+        let activeUsers = [];
+        let userMarkers = {};
+        let emergencyMarkers = {};
+        let currentEmergencyId = null;
+        let currentMission = null; // Stores data about the emergency we are responding to
+        let routingPolyline = null; // Dotted line from helper to victim
+        let isMockingGPS = false; // Dev mode for testing paths
+        let lastRoutingCoords = null; // Track if we need to re-fetch road route
+
+        // Haversine Distance Formula
+        function getDistance(coords1, coords2) {
+            if (!coords1 || !coords2) return null;
+            const R = 6371; // Earth's radius in km
+            const dLat = (coords2[0] - coords1[0]) * Math.PI / 180;
+            const dLon = (coords2[1] - coords1[1]) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                      Math.cos(coords1[0] * Math.PI / 180) * Math.cos(coords2[0] * Math.PI / 180) *
+                      Math.sin(dLon/2) * Math.sin(dLon/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+
+        // Initialize App UI and Map Layout on Page Load
+        window.onload = function() {
+            startLocationTracking();
+            initInteractiveMap();
+            setupClock();
+            setupSOSButtonEvents();
+            setupDraggableDrawer();
+            checkSession();
+            
+            // Initial sync
+            syncAppState();
+            
+            // Periodic background sync every 10 seconds
+            setInterval(syncAppState, 10000);
+        }
+
+        async function devResetDB() {
+            if (!confirm("⚠️ DEV ONLY: Are you sure you want to WIPE the entire database? All users and SOS data will be lost.")) return;
+            
+            try {
+                const response = await apiFetch(`/api/dev/reset`, { method: 'POST' });
+                if (response.ok) {
+                    showToast("Database Wiped. Redirecting...");
+                    setTimeout(() => window.location.reload(), 1500);
+                }
+            } catch (e) {
+                console.error("Reset failed:", e);
+                showToast("Reset failed");
+            }
+        }
+
+        function toggleMockGPS() {
+            isMockingGPS = !isMockingGPS;
+            const btn = document.getElementById('mock-gps-btn');
+            
+            if (isMockingGPS) {
+                btn.classList.add('bg-emerald-600', 'text-white');
+                btn.classList.remove('bg-emerald-50/90', 'text-emerald-600');
+                showToast("MOCK GPS ON: Click map to move yourself");
+                
+                if (map) map.on('click', onMapClickForMock);
+            } else {
+                btn.classList.remove('bg-emerald-600', 'text-white');
+                btn.classList.add('bg-emerald-50/90', 'text-emerald-600');
+                showToast("Mock GPS Off. Using real location.");
+                
+                if (map) map.off('click', onMapClickForMock);
+                // Trigger a real location update
+                navigator.geolocation.getCurrentPosition(handleLocationSuccess, handleLocationError, {enableHighAccuracy: true});
+            }
+        }
+
+        function onMapClickForMock(e) {
+            const { lat, lng } = e.latlng;
+            console.log("Mocking location to:", lat, lng);
+            
+            // Call handleLocationSuccess with a mock position object
+            handleLocationSuccess({
+                isMocked: true,
+                coords: {
+                    latitude: lat,
+                    longitude: lng,
+                    accuracy: 10
+                }
+            });
+
+            showToast("Location Mocked!");
+            
+            // Instantly update mission distance and routing line if active
+            if (currentMission) {
+                updateMissionDistance();
+            }
+        }
+
+        async function manualRefresh() {
+            const btn = document.getElementById('refresh-btn');
+            const icon = btn.querySelector('i');
+            
+            // Animation
+            icon.classList.add('fa-spin');
+            btn.classList.add('opacity-50', 'pointer-events-none');
+            
+            await syncAppState();
+            
+            setTimeout(() => {
+                icon.classList.remove('fa-spin');
+                btn.classList.remove('opacity-50', 'pointer-events-none');
+                showToast("Grid updated");
+            }, 500);
+        }
+
+        function startLocationTracking() {
+            if (!navigator.geolocation) {
+                showToast("Geolocation is not supported by your browser");
+                return;
+            }
+
+            const options = {
+                enableHighAccuracy: true,
+                timeout: 15000,
+                maximumAge: 0
+            };
+
+            // 1. Get initial position quickly
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    handleLocationSuccess(position);
+                    
+                    // 2. Then start watching for live real-time changes
+                    if (locationWatcherId) navigator.geolocation.clearWatch(locationWatcherId);
+                    
+                    locationWatcherId = navigator.geolocation.watchPosition(
+                        (pos) => {
+                            // Only update if accuracy is reasonable or coordinates changed
+                            handleLocationSuccess(pos);
+                        },
+                        handleLocationError,
+                        options
+                    );
+                },
+                handleLocationError,
+                options
+            );
+        }
+
+        async function handleLocationSuccess(position) {
+            // IF MOCKING IS ON, ignore the real GPS updates coming from watchPosition
+            // unless the position itself says it's mocked
+            if (isMockingGPS && !position.isMocked) return;
+
+            const { latitude, longitude } = position.coords;
+            
+            // Check if position actually moved before triggering a network sync
+            // 0.00001 is roughly 1 meter
+            const hasMoved = !userCoords || 
+                             Math.abs(userCoords[0] - latitude) > 0.00001 || 
+                             Math.abs(userCoords[1] - longitude) > 0.00001;
+
+            userCoords = [latitude, longitude];
+            
+            // Update UI status
+            const statusDot = document.getElementById('gps-status-dot');
+            if (statusDot) {
+                statusDot.classList.replace('bg-amber-500', 'bg-emerald-500');
+                statusDot.classList.replace('bg-red-500', 'bg-emerald-500');
+            }
+
+            // Update local user marker on map instantly
+            if (userMarker) {
+                userMarker.setLatLng(userCoords);
+            } else if (map) {
+                const userIconHtml = `
+                    <div class="relative w-7 h-7 flex items-center justify-center">
+                        <span class="absolute w-6 h-6 rounded-full bg-blue-500/30 animate-ping"></span>
+                        <span class="w-3.5 h-3.5 bg-blue-500 border-2 border-white rounded-full shadow-[0_0_10px_rgba(59,130,246,0.8)]"></span>
+                    </div>
+                `;
+                const customUserIcon = L.divIcon({
+                    html: userIconHtml,
+                    className: 'custom-leaflet-user-icon',
+                    iconSize: [28, 28]
+                });
+                userMarker = L.marker(userCoords, { icon: customUserIcon }).addTo(map);
+                map.setView(userCoords, 15);
+            }
+
+            // Sync with server only if we moved or it's the first time
+            if (hasMoved) {
+                await syncAppState();
+            }
+        }
+
+        function handleLocationError(err) {
+            console.error("Location error:", err);
+            const statusDot = document.getElementById('gps-status-dot');
+            if (statusDot) statusDot.classList.replace('bg-emerald-500', 'bg-red-500');
+            
+            if (err.code === err.PERMISSION_DENIED) {
+                showToast("⚠️ Location Denied. Please reset permissions in Chrome settings.");
+                console.warn("User denied Geolocation. To fix: Click the lock icon in the URL bar -> Reset Permission.");
+            } else if (err.code === err.TIMEOUT) {
+                showToast("GPS Timeout. Retrying...");
+            } else {
+                showToast("Unable to retrieve your location.");
+            }
+        }
+
+        async function handleRespond(emergencyId) {
+            if (!currentUserSession) {
+                showToast("Please login to respond to emergencies");
+                toggleModal('auth-modal', true);
+                return;
+            }
+
+            try {
+                const response = await apiFetch(`/api/emergency/${emergencyId}/respond`, {
+                    method: 'POST',
+                    credentials: 'include'
+                });
+                
+                if (response.ok) {
+                    showToast("Response registered! Mission Active.");
+                    // Find the emergency data from the active list
+                    const emergencies = await (await apiFetch('/api/emergencies/active')).json();
+                    const missionData = emergencies.emergencies.find(e => String(e.id) === String(emergencyId));
+                    if (missionData) {
+                        missionData.status = 'responding';
+                        activateMissionUI(missionData);
+                    }
+                } else {
+                    const data = await response.json();
+                    showToast(data.message || "Failed to respond");
+                }
+            } catch (e) {
+                console.error("Respond error:", e);
+                showToast("Failed to connect to server");
+            }
+        }
+
+        function activateMissionUI(mission) {
+            currentMission = mission;
+            
+            // Toggle visibility
+            document.getElementById('helper-active-list').classList.add('hidden');
+            document.getElementById('helper-mission-view').classList.remove('hidden');
+            
+            // Populate data
+            document.getElementById('mission-reporter-name').innerText = mission.reporter_name;
+            document.getElementById('mission-extra-info').innerText = mission.extra_info || "Immediate assistance required";
+            document.getElementById('mission-status-badge').innerText = mission.status === 'responding' ? "En Route" : "Arrived";
+            
+            if (mission.status === 'arrived') {
+                document.getElementById('btn-mission-arrived').classList.add('hidden');
+                document.getElementById('btn-mission-complete').classList.remove('hidden');
+                document.getElementById('mission-status-badge').className = "bg-white/40 px-2 py-0.5 rounded text-[9px] font-bold uppercase text-white";
+            } else {
+                document.getElementById('btn-mission-arrived').classList.remove('hidden');
+                document.getElementById('btn-mission-complete').classList.add('hidden');
+            }
+
+            toggleDrawer(true);
+            updateMissionDistance();
+        }
+
+        async function updateMissionStatus(status) {
+            if (!currentMission) return;
+            
+            try {
+                const response = await apiFetch(`/api/emergency/${currentMission.emergency_id || currentMission.id}/status`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ status })
+                });
+
+                if (response.ok) {
+                    if (status === 'completed') {
+                        showToast("Mission Completed. Good job!");
+                        currentMission = null;
+                        clearRoutingLine();
+                        document.getElementById('helper-mission-view').classList.add('hidden');
+                        document.getElementById('helper-active-list').classList.remove('hidden');
+                    } else {
+                        currentMission.status = status;
+                        activateMissionUI(currentMission);
+                    }
+                }
+            } catch (e) {
+                console.error("Status update error:", e);
+            }
+        }
+
+        function recenterMapToMission() {
+            if (map && currentMission) {
+                map.setView([currentMission.lat, currentMission.lng], 18, { animate: true });
+            }
+        }
+
+        async function updateMissionDistance() {
+            if (!currentMission || !userCoords) return;
+            const dist = getDistance(userCoords, [currentMission.lat, currentMission.lng]);
+            const distStr = dist < 1 ? `${(dist * 1000).toFixed(0)}m` : `${dist.toFixed(2)}km`;
+            document.getElementById('mission-distance-text').innerText = distStr;
+            
+            // Update the dotted routing line (road-aware)
+            await updateRoutingLine();
+        }
+
+        async function updateRoutingLine() {
+            if (!map || !currentMission || !userCoords) {
+                clearRoutingLine();
+                return;
+            }
+
+            const victimCoords = [currentMission.lat, currentMission.lng];
+            const helperCoords = userCoords;
+
+            // Don't update if coords haven't changed much (0.0001 is ~10m)
+            if (lastRoutingCoords && 
+                Math.abs(lastRoutingCoords.hLat - helperCoords[0]) < 0.0001 &&
+                Math.abs(lastRoutingCoords.hLng - helperCoords[1]) < 0.0001) {
+                return;
+            }
+            lastRoutingCoords = { hLat: helperCoords[0], hLng: helperCoords[1] };
+
+            try {
+                // Use a single reliable routing profile
+                const url = `https://router.project-osrm.org/route/v1/driving/${helperCoords[1]},${helperCoords[0]};${victimCoords[1]},${victimCoords[0]}?overview=full&geometries=geojson`;
+                
+                const response = await fetch(url);
+                const data = await response.json();
+
+                if (data.code === 'Ok' && data.routes.length > 0) {
+                    const route = data.routes[0];
+                    const routeCoordinates = route.geometry.coordinates.map(coord => [coord[1], coord[0]]);
+                    
+                    // Update Distance and ETA
+                    const roadDist = route.distance / 1000; // km
+                    const duration = route.duration / 60; // minutes
+                    
+                    document.getElementById('mission-distance-text').innerText = roadDist < 1 ? `${(roadDist * 1000).toFixed(0)}m` : `${roadDist.toFixed(2)}km`;
+                    document.getElementById('mission-status-badge').innerText = `ETA: ${Math.ceil(duration)} min`;
+
+                    if (routingPolyline) {
+                        routingPolyline.setLatLngs(routeCoordinates);
+                    } else {
+                        routingPolyline = L.polyline(routeCoordinates, {
+                            color: '#FC5200', // Solid Orange
+                            weight: 6,
+                            opacity: 0.85,
+                            lineCap: 'round',
+                            lineJoin: 'round'
+                        }).addTo(map);
+                    }
+                } else {
+                    const straightPath = [helperCoords, victimCoords];
+                    if (routingPolyline) routingPolyline.setLatLngs(straightPath);
+                    else routingPolyline = L.polyline(straightPath, { color: '#FC5200', weight: 5 }).addTo(map);
+                }
+            } catch (e) {
+                console.error("Routing error:", e);
+            }
+        }
+
+        function clearRoutingLine() {
+            if (routingPolyline) {
+                map.removeLayer(routingPolyline);
+                routingPolyline = null;
+            }
+        }
+
+        async function syncAppState() {
+            // Update mission distance if active
+            if (currentMission) updateMissionDistance();
+
+            // 1. If logged in, send our location to the server
+            if (currentUserSession && userCoords) {
+                try {
+                    const response = await apiFetch(`/api/location`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify({ lat: userCoords[0], lng: userCoords[1] })
+                    });
+                    
+                    if (response.ok) {
+                        const data = await response.json();
+                        
+                        // MISSION PERSISTENCE & CANCELLATION SYNC
+                        if (currentMission && !data.active_mission) {
+                            console.log("Mission ended/cancelled on server");
+                            showToast("🚨 Mission Resolved or Cancelled");
+                            currentMission = null;
+                            clearRoutingLine();
+                            document.getElementById('helper-mission-view').classList.add('hidden');
+                            document.getElementById('helper-active-list').classList.remove('hidden');
+                            toggleDrawer(true);
+                        } else if (!currentMission && data.active_mission) {
+                            console.log("Found active mission on server, restoring...");
+                            activateMissionUI(data.active_mission);
+                        }
+                    }
+                } catch (e) {
+                    console.error("Failed to sync my location:", e);
+                }
+            }
+
+            // 2. Fetch all active users to show on map
+            try {
+                const response = await apiFetch(`/api/users/active`);
+                if (response.ok) {
+                    const data = await response.json();
+                    updateMapWithActiveUsers(data.users);
+                }
+            } catch (e) {
+                console.error("Failed to fetch active users:", e);
+            }
+
+            // 3. Fetch active emergencies
+            try {
+                const response = await apiFetch(`/api/emergencies/active`);
+                if (response.ok) {
+                    const data = await response.json();
+                    updateMapWithEmergencies(data.emergencies);
+
+                    // If we think we have an active SOS but the server doesn't see it, reset locally
+                    if (isSOSActive && currentEmergencyId) {
+                        const stillActive = data.emergencies.some(e => String(e.id) === String(currentEmergencyId));
+                        if (!stillActive && !localStorage.getItem('asap_sos_lock')) { // Check if we just triggered it
+                            console.log("SOS no longer active on server, resetting UI");
+                            deactivateSOS(false); // Pass false to avoid redundant API call
+                        } else if (stillActive) {
+                            // If it's still active, fetch the responders list
+                            fetchResponders(currentEmergencyId);
+                        }
+                    }
+                }
+            } catch (e) {
+                console.error("Failed to fetch emergencies:", e);
+            }
+        }
+
+        async function fetchResponders(emergencyId) {
+            try {
+                const response = await apiFetch(`/api/emergency/${emergencyId}/responders`);
+                if (response.ok) {
+                    const data = await response.json();
+                    updateRespondersList(data.responders);
+                }
+            } catch (e) {
+                console.error("Failed to fetch responders:", e);
+            }
+        }
+
+        function updateRespondersList(responders) {
+            const container = document.querySelector('#emergency-tracking .space-y-2');
+            const statusText = document.getElementById('rescuers-approaching-text');
+            
+            if (!container) return;
+
+            // Keep the header
+            const header = container.querySelector('h5');
+            container.innerHTML = '';
+            container.appendChild(header);
+
+            if (responders.length === 0) {
+                statusText.innerText = "Locating nearest volunteer...";
+                const emptyMsg = document.createElement('p');
+                emptyMsg.className = "text-[10px] text-strava-grayText italic py-2 text-center";
+                emptyMsg.innerText = "No responders have joined yet.";
+                container.appendChild(emptyMsg);
+                return;
+            }
+
+            statusText.innerText = `${responders.length} rescuer(s) approaching your location`;
+
+            responders.forEach(r => {
+                const initials = r.full_name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+                const dist = userCoords ? getDistance(userCoords, [r.lat, r.lng]) : null;
+                const distStr = dist ? (dist < 1 ? `${(dist * 1000).toFixed(0)}m` : `${dist.toFixed(1)}km`) : '--';
+                const eta = dist ? `${Math.ceil(dist * 10)}m` : '--'; // Faster travel for responders
+
+                const card = document.createElement('div');
+                card.className = "bg-white border border-strava-border rounded-xl p-3 flex items-center justify-between shadow-sm animate-in slide-in-from-bottom-2 duration-300";
+                card.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="relative">
+                            <div class="w-10 h-10 rounded-full bg-strava-dark/5 border border-strava-border flex items-center justify-center text-xs font-black text-[#121214]">
+                                ${initials}
+                            </div>
+                            <div class="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 rounded-full border-2 border-white"></div>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-1">
+                                <h4 class="text-xs font-bold text-[#121214]">${r.full_name}</h4>
+                                <span class="text-[8px] bg-red-100 text-red-600 font-bold px-1.5 py-0.5 rounded uppercase">
+                                    ${r.credential !== 'none' ? r.credential : 'Responder'}
+                                </span>
+                            </div>
+                            <p class="text-[10px] text-emerald-600 flex items-center gap-1 mt-0.5">
+                                <i class="fa-solid fa-person-running animate-pulse"></i> ${r.status === 'responding' ? 'En route' : 'Arrived'}
+                            </p>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-[10px] font-black font-mono tracking-tight text-[#121214]">${eta} ETA</div>
+                        <div class="text-[8px] text-strava-grayText font-bold">${distStr}</div>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function updateMapWithEmergencies(emergencies) {
+            // Remove markers for resolved emergencies
+            const emergencyIds = emergencies.map(e => e.id);
+            Object.keys(emergencyMarkers).forEach(id => {
+                if (!emergencyIds.includes(parseInt(id))) {
+                    map.removeLayer(emergencyMarkers[id]);
+                    delete emergencyMarkers[id];
+                }
+            });
+
+            const helperListContainer = document.getElementById('active-emergencies-container');
+            if (helperListContainer) helperListContainer.innerHTML = '';
+
+            emergencies.forEach(e => {
+                // If this is OUR SOS, don't show it in the list or as a marker to ourselves
+                if (currentUserSession && e.user_id === currentUserSession.id) return;
+
+                // Update or Create Marker
+                if (emergencyMarkers[e.id]) {
+                    emergencyMarkers[e.id].setLatLng([e.lat, e.lng]);
+                } else {
+                    const sosIcon = L.divIcon({
+                        className: 'sos-marker-icon',
+                        html: `
+                            <div class="relative flex items-center justify-center">
+                                <div class="absolute w-12 h-12 bg-red-500/20 rounded-full animate-ping"></div>
+                                <div class="absolute w-8 h-8 bg-red-500/40 rounded-full animate-pulse"></div>
+                                <div class="w-6 h-6 bg-red-600 rounded-full border-2 border-white shadow-lg flex items-center justify-center text-white">
+                                    <i class="fa-solid fa-triangle-exclamation text-[10px]"></i>
+                                </div>
+                                <div class="absolute top-full mt-1 bg-red-600 text-white text-[8px] px-1.5 py-0.5 rounded font-black whitespace-nowrap shadow-md">
+                                    SOS: ${e.reporter_name}
+                                </div>
+                            </div>
+                        `,
+                        iconSize: [40, 40],
+                        iconAnchor: [20, 20]
+                    });
+                    
+                    emergencyMarkers[e.id] = L.marker([e.lat, e.lng], { icon: sosIcon }).addTo(map);
+                    
+                    if (activeUserMode === 'helper') {
+                        showToast(`🚨 EMERGENCY SIGNAL from ${e.reporter_name}! Check map.`);
+                    }
+                }
+
+                // Add to Helper Mode List
+                if (activeUserMode === 'helper' && helperListContainer) {
+                    const dist = userCoords ? getDistance(userCoords, [e.lat, e.lng]) : null;
+                    const distStr = dist ? (dist < 1 ? `${(dist * 1000).toFixed(0)}m` : `${dist.toFixed(1)}km`) : '--';
+                    
+                    const emergencyItem = document.createElement('div');
+                    emergencyItem.className = "bg-red-50 border border-red-200 rounded-xl p-3 flex items-center justify-between transition-all cursor-pointer shadow-sm animate-pulse-slow";
+                    emergencyItem.innerHTML = `
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-full bg-red-600 flex items-center justify-center text-white">
+                                <i class="fa-solid fa-triangle-exclamation"></i>
+                            </div>
+                            <div>
+                                <h4 class="text-xs font-bold text-red-900">${e.reporter_name} Needs Help!</h4>
+                                <p class="text-[10px] text-red-700 font-medium">${e.extra_info || 'Immediate assistance required'}</p>
+                                <div class="flex items-center gap-2 mt-1">
+                                    <span class="text-[9px] bg-red-600 text-white px-1.5 py-0.5 rounded-full font-bold">${distStr} away</span>
+                                </div>
+                            </div>
+                        </div>
+                        <button onclick="event.stopPropagation(); handleRespond(${e.id})" class="bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold px-3 py-1.5 rounded-lg transition-colors ${currentMission ? 'hidden' : ''}">
+                            RESPOND
+                        </button>
+                    `;
+                    emergencyItem.onclick = () => {
+                        map.setView([e.lat, e.lng], 18);
+                        showToast(`Navigating to ${e.reporter_name}...`);
+                    };
+                    helperListContainer.appendChild(emergencyItem);
+                }
+            });
+        }
+
+        function updateMapWithActiveUsers(users) {
+            console.log("Updating map with", users.length, "active users");
+            
+            // 1. Deduplicate users by ID to prevent multiple profiles of the same person
+            const uniqueUsersMap = new Map();
+            users.forEach(u => {
+                if (!uniqueUsersMap.has(u.id)) {
+                    uniqueUsersMap.set(u.id, u);
+                }
+            });
+            const uniqueUsers = Array.from(uniqueUsersMap.values());
+
+            // 2. Strictly filter out the current user
+            const others = uniqueUsers.filter(u => {
+                if (!currentUserSession) return true;
+                return String(u.id) !== String(currentUserSession.id);
+            });
+            
+            console.log("Found", others.length, "other unique active users nearby");
+
+            // Update the badge count
+            const activeCountBadge = document.getElementById('active-count-badge');
+            const volCounter = document.getElementById('vol-counter');
+            const membersList = document.getElementById('active-members-list');
+            const seekerList = document.getElementById('seeker-active-list');
+            
+            activeCountBadge.innerText = `${others.length} READY NEARBY`;
+            if (volCounter) volCounter.innerText = `(${others.length} Online)`;
+            
+            // Sort others by distance if user coords exist
+            if (userCoords) {
+                others.sort((a, b) => {
+                    const distA = getDistance(userCoords, [a.lat, a.lng]);
+                    const distB = getDistance(userCoords, [b.lat, b.lng]);
+                    return distA - distB;
+                });
+            }
+
+            // --- SMART LIST & MARKER UPDATE (Prevents Flicker & Stacking) ---
+            const currentOthersIds = others.map(u => String(u.id));
+            
+            // 1. Remove markers for users no longer active
+            Object.keys(userMarkers).forEach(id => {
+                if (!currentOthersIds.includes(String(id))) {
+                    map.removeLayer(userMarkers[id]);
+                    delete userMarkers[id];
+                }
+            });
+
+            // 2. Remove list items for users no longer active
+            [membersList, seekerList].forEach(list => {
+                if (!list) return;
+                Array.from(list.querySelectorAll('[data-user-id]')).forEach(el => {
+                    const id = el.getAttribute('data-user-id');
+                    if (!currentOthersIds.includes(String(id))) {
+                        el.remove();
+                    }
+                });
+            });
+
+            if (others.length === 0) {
+                membersList.innerHTML = `
+                    <div class="bg-white/60 backdrop-blur-sm border border-strava-border/40 rounded-lg px-3 py-2 text-[10px] text-strava-grayText italic">
+                        No rescuers active nearby
+                    </div>
+                `;
+                if (seekerList) {
+                    seekerList.innerHTML = `
+                        <div class="py-10 text-center">
+                            <i class="fa-solid fa-person-circle-exclamation text-3xl text-strava-border mb-2"></i>
+                            <p class="text-xs text-strava-grayText">No other rescuers are currently online in your immediate area.</p>
+                        </div>
+                    `;
+                }
+            } else {
+                // Clear the "No rescuers" messages if they exist
+                if (membersList.querySelector('div:not([data-user-id])')) membersList.innerHTML = '';
+                if (seekerList && seekerList.querySelector('div:not([data-user-id])')) seekerList.innerHTML = '';
+
+                others.forEach(u => {
+                    const initials = u.full_name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+                    const dist = userCoords ? getDistance(userCoords, [u.lat, u.lng]) : null;
+                    const distStr = dist ? (dist < 1 ? `${(dist * 1000).toFixed(0)}m` : `${dist.toFixed(1)}km`) : '--';
+                    const timeStr = dist ? `${Math.ceil(dist * 12)} mins` : '--';
+                    
+                    // Update Top Left Members List
+                    let memberCard = membersList.querySelector(`[data-user-id="${u.id}"]`);
+                    if (!memberCard) {
+                        memberCard = document.createElement('div');
+                        memberCard.setAttribute('data-user-id', u.id);
+                        memberCard.className = "bg-white/90 backdrop-blur-md border border-strava-border/50 rounded-xl p-2 flex items-center gap-3 shadow-sm min-w-[170px] animate-in slide-in-from-left-2 duration-300 cursor-pointer hover:bg-white transition-colors";
+                        membersList.appendChild(memberCard);
+                    }
+                    memberCard.innerHTML = `
+                        <div class="relative">
+                            <div class="w-8 h-8 rounded-full bg-strava-dark/5 border border-strava-border flex items-center justify-center text-[10px] font-black text-[#121214]">
+                                ${initials}
+                            </div>
+                            <div class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 ${u.role === 'volunteer' ? 'bg-emerald-500' : 'bg-blue-500'} rounded-full border-2 border-white"></div>
+                        </div>
+                        <div class="flex flex-col flex-1">
+                            <span class="text-[10px] font-bold text-[#121214] leading-tight">${u.full_name}</span>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[8px] text-strava-grayText uppercase font-bold tracking-tighter">
+                                    ${u.credential !== 'none' ? u.credential : (u.role === 'volunteer' ? 'Volunteer' : 'Seeker')}
+                                </span>
+                                <span class="text-[8px] font-mono font-bold text-strava-orange">${distStr}</span>
+                            </div>
+                        </div>
+                    `;
+                    memberCard.onclick = () => showMemberProfile(u, distStr);
+
+                    // Update Bottom Drawer Seeker List
+                    if (seekerList) {
+                        let rescuerItem = seekerList.querySelector(`[data-user-id="${u.id}"]`);
+                        if (!rescuerItem) {
+                            rescuerItem = document.createElement('div');
+                            rescuerItem.setAttribute('data-user-id', u.id);
+                            rescuerItem.className = "bg-white border border-strava-border hover:border-strava-orange/40 rounded-xl p-3 flex items-center justify-between transition-all cursor-pointer shadow-sm animate-in fade-in duration-300";
+                            seekerList.appendChild(rescuerItem);
+                        }
+                        rescuerItem.innerHTML = `
+                            <div class="flex items-center gap-3">
+                                <div class="relative">
+                                    <div class="w-10 h-10 rounded-full bg-strava-dark/5 border border-strava-border flex items-center justify-center text-xs font-black text-[#121214]">
+                                        ${initials}
+                                    </div>
+                                    <div class="absolute bottom-0 right-0 w-3 h-3 ${u.role === 'volunteer' ? 'bg-emerald-500' : 'bg-blue-500'} rounded-full border-2 border-white"></div>
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-1.5">
+                                        <h4 class="text-xs font-bold text-[#121214]">${u.full_name}</h4>
+                                        <span class="text-[9px] ${u.role === 'volunteer' ? 'bg-emerald-100 text-emerald-600 border-emerald-200' : 'bg-blue-100 text-blue-600 border-blue-200'} font-bold px-1.5 py-0.5 rounded border uppercase">
+                                            ${u.credential !== 'none' ? u.credential : (u.role === 'volunteer' ? 'Volunteer' : 'Seeker')}
+                                        </span>
+                                    </div>
+                                    <div class="flex items-center gap-2 mt-1">
+                                        <span class="text-[10px] text-strava-grayText"><i class="fa-solid fa-location-arrow text-[8px]"></i> ${distStr} away</span>
+                                        <span class="text-[10px] text-strava-grayText"><i class="fa-solid fa-clock text-[8px]"></i> ${timeStr} away</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <span class="text-[9px] bg-strava-orange/10 text-strava-orange border border-strava-orange/30 font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wide">Ready</span>
+                            </div>
+                        `;
+                        rescuerItem.onclick = () => showMemberProfile(u, distStr);
+                    }
+
+                    // Update Map Marker
+                    if (userMarkers[u.id]) {
+                        userMarkers[u.id].setLatLng([u.lat, u.lng]);
+                    } else {
+                        const customIcon = L.divIcon({
+                            className: 'custom-div-icon',
+                            html: `
+                                <div class="relative group">
+                                    <div class="w-10 h-10 rounded-full bg-white shadow-xl border-2 border-strava-orange flex items-center justify-center transform transition-transform group-hover:scale-110">
+                                        <span class="text-[10px] font-black text-[#121214]">${initials}</span>
+                                        <div class="absolute -top-1 -right-1 w-3 h-3 ${u.role === 'volunteer' ? 'bg-emerald-500' : 'bg-blue-500'} rounded-full border-2 border-white"></div>
+                                    </div>
+                                    <div class="absolute top-full left-1/2 -translate-x-1/2 mt-1 bg-[#121214] text-white text-[8px] px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+                                        ${u.full_name} (${u.credential !== 'none' ? u.credential.toUpperCase() : 'USER'})
+                                    </div>
+                                </div>
+                            `,
+                            iconSize: [40, 40],
+                            iconAnchor: [20, 20]
+                        });
+                        userMarkers[u.id] = L.marker([u.lat, u.lng], { icon: customIcon }).addTo(map);
+                    }
+                });
+            }
+        }
+
+        function showMemberProfile(user, distance) {
+            const initials = user.full_name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+            document.getElementById('member-modal-avatar').src = `https://placehold.co/100x100/f3f4f6/111827?text=${initials}`;
+            document.getElementById('member-modal-name').innerText = user.full_name;
+            
+            let badgeText = user.role === 'volunteer' ? (user.credential !== 'none' ? user.credential : 'Volunteer') : 'Seeker';
+            document.getElementById('member-modal-badge').innerText = badgeText;
+            document.getElementById('member-modal-distance').innerText = distance;
+            
+            const roleDot = document.getElementById('member-modal-role-dot');
+            roleDot.className = `absolute bottom-1 right-1 w-6 h-6 rounded-full border-4 border-white ${user.role === 'volunteer' ? 'bg-emerald-500' : 'bg-blue-500'}`;
+
+            document.getElementById('member-modal-locate-btn').onclick = () => {
+                map.setView([user.lat, user.lng], 16, { animate: true });
+                toggleModal('member-modal', false);
+            };
+
+            toggleModal('member-modal', true);
+        }
+
+        async function checkSession() {
+            try {
+                const response = await apiFetch(`/api/me`, {
+                    credentials: 'include'
+                });
+                const data = await response.json();
+                if (data.user) {
+                    updateUIForLoggedInUser(data.user);
+                    
+                    // Restore active SOS state if found on server
+                    if (data.active_emergency) {
+                        console.log("Restoring active SOS session:", data.active_emergency);
+                        currentEmergencyId = data.active_emergency.id;
+                        restoreSOSUI(data.active_emergency);
+                    }
+
+                    // Restore active mission if found on server
+                    if (data.active_mission) {
+                        console.log("Restoring active helper mission:", data.active_mission);
+                        activateMissionUI(data.active_mission);
+                    } else if (currentMission) {
+                        // We had a mission but server says it's gone
+                        console.log("Mission cancelled by seeker or resolved");
+                        showToast("🚨 Mission Cancelled by Seeker");
+                        currentMission = null;
+                        clearRoutingLine();
+                        document.getElementById('helper-mission-view').classList.add('hidden');
+                        document.getElementById('helper-active-list').classList.remove('hidden');
+                        toggleDrawer(true);
+                    }
+                }
+            } catch (error) {
+                console.error('Session check failed:', error);
+            }
+        }
+
+        // New function to restore UI without re-triggering API
+        function restoreSOSUI(emergency) {
+            isSOSActive = true;
+            
+            // UI elements states toggle
+            document.getElementById('sos-container').classList.add('hidden');
+            document.getElementById('sos-signal-radius').classList.remove('hidden');
+            
+            // Expand Drawer to show real-time response tracker
+            document.getElementById('seeker-active-list').classList.add('hidden');
+            document.getElementById('emergency-tracking').classList.remove('hidden');
+            
+            // Populate extra info if it exists
+            if (emergency.extra_info) {
+                document.getElementById('emergency-extra-info').value = emergency.extra_info;
+            }
+
+            toggleDrawer(true);
+            showToast("⚠️ ACTIVE EMERGENCY SIGNAL DETECTED");
+
+            // Pan map to where the SOS was reported
+            if (map) {
+                map.setView([emergency.lat, emergency.lng], 17, { animate: true });
+            }
+        }
+
+        function switchAuthTab(tab) {
+            const loginFields = document.getElementById('auth-login-fields');
+            const registerFields = document.getElementById('auth-register-fields');
+            const tabLogin = document.getElementById('tab-login');
+            const tabRegister = document.getElementById('tab-register');
+
+            if (tab === 'login') {
+                loginFields.classList.remove('hidden');
+                registerFields.classList.add('hidden');
+                tabLogin.classList.add('text-strava-orange', 'border-strava-orange', 'bg-white');
+                tabLogin.classList.remove('text-strava-grayText', 'bg-strava-dark/30');
+                tabRegister.classList.add('text-strava-grayText', 'bg-strava-dark/30');
+                tabRegister.classList.remove('text-strava-orange', 'border-strava-orange', 'bg-white');
+            } else {
+                loginFields.classList.add('hidden');
+                registerFields.classList.remove('hidden');
+                tabRegister.classList.add('text-strava-orange', 'border-strava-orange', 'bg-white');
+                tabRegister.classList.remove('text-strava-grayText', 'bg-strava-dark/30');
+                tabLogin.classList.add('text-strava-grayText', 'bg-strava-dark/30');
+                tabLogin.classList.remove('text-strava-orange', 'border-strava-orange', 'bg-white');
+            }
+        }
+
+        async function handleLogin() {
+            const username = document.getElementById('login-username').value;
+            const password = document.getElementById('login-password').value;
+
+            if (!username || !password) {
+                showToast("Please fill all fields");
+                return;
+            }
+
+            try {
+                const response = await apiFetch(`/api/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ username, password })
+                });
+
+                const data = await response.json();
+                if (response.ok) {
+                    updateUIForLoggedInUser(data.user);
+                    toggleModal('auth-modal', false);
+                    showToast(`Welcome back, ${data.user.full_name}`);
+                } else {
+                    showToast(data.message);
+                }
+            } catch (error) {
+                console.error("Login Error:", error);
+            }
+        }
+
+        async function handleRegister() {
+            const username = document.getElementById('reg-username').value;
+            const password = document.getElementById('reg-password').value;
+            const full_name = document.getElementById('reg-fullname').value;
+            const credential = document.getElementById('reg-credential').value;
+
+            if (!username || !password || !full_name) {
+                showToast("Please fill all fields");
+                return;
+            }
+
+            try {
+                const response = await apiFetch(`/api/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password, full_name, credential })
+                });
+
+                const data = await response.json();
+                if (response.ok) {
+                    showToast("Account created! Please login.");
+                    switchAuthTab('login');
+                } else {
+                    showToast(data.message || "Registration failed");
+                }
+            } catch (error) {
+                console.error("Registration error:", error);
+            }
+        }
+
+        function updateUIForLoggedInUser(user) {
+            currentUserSession = user;
+            console.log("Logged in as:", user.full_name, "ID:", user.id);
+            const initials = user.full_name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+            
+            // Set active mode based on role
+            if (user.role === 'volunteer') {
+                activeUserMode = 'helper';
+                document.getElementById('drawer-header-seeker').classList.add('hidden');
+                document.getElementById('seeker-active-list').classList.add('hidden');
+                document.getElementById('drawer-header-helper').classList.remove('hidden');
+                document.getElementById('helper-active-list').classList.remove('hidden');
+            } else {
+                activeUserMode = 'seeker';
+                document.getElementById('drawer-header-seeker').classList.remove('hidden');
+                document.getElementById('seeker-active-list').classList.remove('hidden');
+                document.getElementById('drawer-header-helper').classList.add('hidden');
+                document.getElementById('helper-active-list').classList.add('hidden');
+            }
+            
+            // Profile Modal
+            document.getElementById('profile-name-title').innerText = user.full_name;
+            let credentialLabel = "Standard Civilian Seeker";
+            if (user.credential === 'cpr') credentialLabel = "CPR Certified";
+            if (user.credential === 'emt') credentialLabel = "EMT Responder";
+            if (user.credential === 'paramedic') credentialLabel = "Paramedic Professional";
+            if (user.credential === 'search') credentialLabel = "Rescue Specialist";
+            
+            document.getElementById('profile-credential-badge').innerText = credentialLabel;
+            document.getElementById('profile-avatar').src = `https://placehold.co/100x100/f3f4f6/111827?text=${initials}`;
+
+            // Header
+            document.getElementById('btn-login-trigger').classList.add('hidden');
+            document.getElementById('logged-in-profile').classList.remove('hidden');
+            document.querySelector('#logged-in-profile img').src = `https://placehold.co/100x100/f3f4f6/111827?text=${initials}`;
+        }
+
+        async function simulateLogout() {
+            try {
+                await apiFetch(`/api/logout`, { 
+                    method: 'POST',
+                    credentials: 'include'
+                });
+                currentUserSession = null;
+                currentEmergencyId = null;
+                currentMission = null;
+                clearRoutingLine();
+                document.getElementById('btn-login-trigger').classList.remove('hidden');
+                document.getElementById('logged-in-profile').classList.add('hidden');
+                toggleModal('profile-modal', false);
+                showToast("Successfully Logged Out");
+            } catch (error) {
+                console.error("Logout error:", error);
+            }
+        }
+
+         // Initialize Map
+         function initInteractiveMap() {
+             // Using a CartoDB Light Matter tile setup matching Strava/Daylight styles
+             map = L.map('map', {
+                zoomControl: false,
+                attributionControl: false
+            }).setView([0, 0], 2); // Start global, wait for GPS
+
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                maxZoom: 19
+            }).addTo(map);
+        }
+
+        // Setup clock
+        function setupClock() {
+            function updateClock() {
+                const now = new Date();
+                const hrs = String(now.getHours()).padStart(2, '0');
+                const mins = String(now.getMinutes()).padStart(2, '0');
+                document.getElementById('clock').innerText = `${hrs}:${mins}`;
+            }
+            updateClock();
+            setInterval(updateClock, 60000);
+        }
+
+        // Focus map to center on User
+        function recenterMap() {
+            if (map && userCoords) {
+                map.setView(userCoords, 15, { animate: true, duration: 0.8 });
+                showToast("Centered to your location");
+            } else {
+                showToast("🛰️ Retrying GPS fix...");
+                startLocationTracking();
+            }
+        }
+
+        // SOS Hold Mechanism
+        function setupSOSButtonEvents() {
+            const sosBtn = document.getElementById('sos-btn');
+            
+            // Prevent all default browser behaviors for the SOS button
+            const preventAll = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                return false;
+            };
+
+            // Mouse & Touch events
+            sosBtn.addEventListener('mousedown', (e) => {
+                preventAll(e);
+                startHold();
+            });
+            sosBtn.addEventListener('touchstart', (e) => {
+                preventAll(e);
+                startHold();
+            }, { passive: false });
+            
+            // Prevent accidental clicks or system menus
+            sosBtn.addEventListener('click', preventAll);
+            sosBtn.addEventListener('contextmenu', preventAll);
+            sosBtn.addEventListener('dblclick', preventAll);
+
+            window.addEventListener('mouseup', endHold);
+            window.addEventListener('touchend', endHold);
+        }
+
+        function startHold() {
+            if (isSOSActive) return; // Ignore if already triggered
+            
+            holdDuration = 0;
+            document.getElementById('sos-instructions').classList.add('opacity-0');
+
+            holdInterval = setInterval(() => {
+                holdDuration += updateIntervalMs;
+                const percentage = Math.min((holdDuration / targetHoldTime) * 100, 100);
+                
+                // SVG ring logic: 327 is total dasharray circumference for r=52
+                const offset = 327 - (327 * (percentage / 100));
+                document.getElementById('hold-progress-ring').setAttribute('stroke-dashoffset', offset);
+
+                if (holdDuration >= targetHoldTime) {
+                    triggerSOS();
+                    endHold();
+                }
+            }, updateIntervalMs);
+        }
+
+        function endHold() {
+            if (holdInterval) {
+                clearInterval(holdInterval);
+                holdInterval = null;
+            }
+
+            // Reset ring transition if not completed
+            if (!isSOSActive) {
+                document.getElementById('hold-progress-ring').setAttribute('stroke-dashoffset', '327');
+                document.getElementById('sos-instructions').classList.remove('opacity-0');
+            }
+        }
+
+        // Trigger Emergency Signal SOS
+        async function triggerSOS() {
+            if (!userCoords) {
+                showToast("⚠️ Waiting for GPS fix...");
+                return;
+            }
+            isSOSActive = true;
+            
+            // UI elements states toggle
+            document.getElementById('sos-container').classList.add('hidden');
+            document.getElementById('sos-signal-radius').classList.remove('hidden');
+            
+            // Expand Drawer to show real-time response tracker
+            document.getElementById('seeker-active-list').classList.add('hidden');
+            document.getElementById('emergency-tracking').classList.remove('hidden');
+            toggleDrawer(true);
+
+            // Open Extra Info Modal
+            setTimeout(() => {
+                toggleModal('emergency-info-modal', true);
+            }, 800);
+
+            showToast("⚠️ SOS EMERGENCY BROADCAST ACTIVATED");
+            localStorage.setItem('asap_sos_lock', 'true');
+
+            // API Call
+            if (currentUserSession) {
+                try {
+                    const response = await apiFetch(`/api/emergency`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify({ 
+                            lat: userCoords[0], 
+                            lng: userCoords[1],
+                            extra_info: '' 
+                        })
+                    });
+                    const data = await response.json();
+                    currentEmergencyId = data.id;
+                    // Release lock after server confirms
+                    setTimeout(() => localStorage.removeItem('asap_sos_lock'), 2000);
+                } catch (e) {
+                    console.error("SOS trigger error:", e);
+                }
+            }
+
+            // Pan and Zoom map in closely to user
+            map.setView(userCoords, 17, { animate: true });
+        }
+
+        async function submitEmergencyInfo() {
+            const info = document.getElementById('emergency-extra-info').value;
+            if (!currentEmergencyId) {
+                toggleModal('emergency-info-modal', false);
+                return;
+            }
+
+            try {
+                const response = await apiFetch(`/api/emergency/${currentEmergencyId}/info`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ extra_info: info })
+                });
+                if (response.ok) {
+                    showToast("Responders updated with extra info");
+                    toggleModal('emergency-info-modal', false);
+                }
+            } catch (e) {
+                console.error("Info update error:", e);
+                showToast("Failed to update info");
+            }
+        }
+
+        async function deactivateSOS(notifyServer = true) {
+            if (notifyServer && currentEmergencyId) {
+                try {
+                    await apiFetch(`/api/emergency/${currentEmergencyId}/resolve`, {
+                        method: 'POST',
+                        credentials: 'include'
+                    });
+                } catch (e) {
+                    console.error("Failed to resolve emergency on server:", e);
+                }
+            }
+            
+            isSOSActive = false;
+            currentEmergencyId = null;
+            localStorage.removeItem('asap_sos_lock');
+
+            // UI Elements reset
+            document.getElementById('sos-container').classList.remove('hidden');
+            document.getElementById('sos-signal-radius').classList.add('hidden');
+            document.getElementById('hold-progress-ring').setAttribute('stroke-dashoffset', '327');
+            document.getElementById('sos-instructions').classList.remove('opacity-0');
+
+            document.getElementById('seeker-active-list').classList.remove('hidden');
+            document.getElementById('emergency-tracking').classList.add('hidden');
+
+            showToast("SOS Emergency Broadcast Cancelled");
+            
+            // Sync to clear markers
+            syncAppState();
+        }
+
+        // Toggle Modals Utility
+        function toggleModal(modalId, forceShow) {
+            const modal = document.getElementById(modalId);
+            if (forceShow) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } else {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+
+        // Sliding Drawer Controls
+        let drawerExpanded = false;
+        function toggleDrawer(forceExpand = null) {
+            const drawer = document.getElementById('bottom-sheet');
+            
+            if (forceExpand !== null) {
+                drawerExpanded = forceExpand;
+            } else {
+                drawerExpanded = !drawerExpanded;
+            }
+
+            if (drawerExpanded) {
+                drawer.style.height = "72%";
+            } else {
+                drawer.style.height = "36%";
+            }
+        }
+
+        // Draggable Drawer Logic
+        function setupDraggableDrawer() {
+            const drawer = document.getElementById('bottom-sheet');
+            const handle = document.getElementById('drawer-handle');
+            let isDragging = false;
+            let startY = 0;
+            let startHeight = 0;
+
+            const onStart = (e) => {
+                isDragging = true;
+                startY = e.type.includes('touch') ? e.touches[0].clientY : e.clientY;
+                startHeight = drawer.offsetHeight;
+                drawer.classList.add('dragging');
+            };
+
+            const onMove = (e) => {
+                if (!isDragging) return;
+                const currentY = e.type.includes('touch') ? e.touches[0].clientY : e.clientY;
+                const deltaY = startY - currentY;
+                const newHeight = startHeight + deltaY;
+                const windowHeight = window.innerHeight;
+                const heightPercent = (newHeight / windowHeight) * 100;
+                
+                // Constraints
+                if (heightPercent >= 20 && heightPercent <= 100) {
+                    drawer.style.height = `${heightPercent}%`;
+                }
+            };
+
+            const onEnd = () => {
+                if (!isDragging) return;
+                isDragging = false;
+                drawer.classList.remove('dragging');
+                
+                // Snapping logic
+                const heightPercent = (drawer.offsetHeight / window.innerHeight) * 100;
+                if (heightPercent > 85) {
+                    drawer.style.height = "100%";
+                    drawerExpanded = true;
+                    drawer.classList.remove('rounded-t-[32px]'); // Remove rounded corners when full screen
+                } else if (heightPercent > 50) {
+                    drawer.style.height = "72%";
+                    drawerExpanded = true;
+                    drawer.classList.add('rounded-t-[32px]');
+                } else {
+                    drawer.style.height = "36%";
+                    drawerExpanded = false;
+                    drawer.classList.add('rounded-t-[32px]');
+                }
+            };
+
+            handle.addEventListener('mousedown', onStart);
+            handle.addEventListener('touchstart', onStart, { passive: true });
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('touchmove', onMove, { passive: false });
+            window.addEventListener('mouseup', onEnd);
+            window.addEventListener('touchend', onEnd);
+        }
+
+        // Toggle seeker versus responder layout formats
+        function toggleModeSelection() {
+            if (isSOSActive) {
+                showToast("Cannot switch mode during active SOS!");
+                return;
+            }
+            if (currentMission) {
+                showToast("Complete your active mission first!");
+                return;
+            }
+
+            // Verify profile is logged in with credentials before allowing volunteer mode
+            if (activeUserMode === 'seeker') {
+                if (!currentUserSession || currentUserSession.credential === 'none') {
+                    showToast("⚠️ Certified responders must join first!");
+                    toggleModal('auth-modal', true);
+                    return;
+                }
+
+                activeUserMode = 'helper';
+                document.getElementById('drawer-header-seeker').classList.add('hidden');
+                document.getElementById('seeker-active-list').classList.add('hidden');
+                document.getElementById('drawer-header-helper').classList.remove('hidden');
+                document.getElementById('helper-active-list').classList.remove('hidden');
+                showToast("Now Active in Civilian Patrol Grid");
+            } else {
+                activeUserMode = 'seeker';
+                document.getElementById('drawer-header-seeker').classList.remove('hidden');
+                document.getElementById('seeker-active-list').classList.remove('hidden');
+                document.getElementById('drawer-header-helper').classList.add('hidden');
+                document.getElementById('helper-active-list').classList.add('hidden');
+                showToast("Returned to Seeker Network mode");
+            }
+        }
+
+        // Beautiful Dynamic Toast Notification System
+        function showToast(message) {
+            const toast = document.getElementById('toast-message');
+            toast.innerText = message;
+            toast.style.transform = "translateY(0px)";
+            toast.style.opacity = "1";
+
+            setTimeout(() => {
+                toast.style.transform = "translateY(-100px)";
+                toast.style.opacity = "0";
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
